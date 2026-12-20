@@ -33,13 +33,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AuthSphere.git",
-    "directory": "package"
+    "url": "git+https://github.com/AuthSphere/SDK-.git"
   },
   "bugs": {
-    "url": "https://github.com/AuthSphere/issues"
+    "url": "https://github.com/AuthSphere/SDK-/issues"
   },
-  "homepage": "https://github.com/AuthSphere/tree/main/package#readme",
+  "homepage": "https://github.com/AuthSphere/SDK-#readme",
   "publishConfig": {
     "access": "public"
   },
