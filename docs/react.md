@@ -6,7 +6,7 @@
 
 Call `initAuth()` once before rendering, then wrap your app routes with `<AuthSphereProvider>`. On mount, the provider automatically checks the current session and refreshes tokens if needed.
 
-> **Important:** Keep your `/callback` route **outside** `<AuthSphereProvider>` (or complete `handleAuthCallback()` before mounting it). Because `<AuthSphereProvider>` calls `refreshSession()` on mount, a stale refresh token in storage can race `handleAuthCallback()` and overwrite or clear the newly issued session.
+> **Important:** Keep your `/callback` and `/verify-otp` routes **outside** `<AuthSphereProvider>` (or complete `handleAuthCallback()` before mounting it). Because `<AuthSphereProvider>` calls `refreshSession()` on mount, a stale refresh token in storage can race `handleAuthCallback()` — or trigger `clearAll()` and wipe pending PKCE `code_verifier`/`state` before OTP verification finishes.
 
 ```tsx
 import React from "react";
@@ -15,6 +15,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AuthSphere, { AuthSphereProvider } from "@authsphere/sdk";
 import App from "./App";
 import { Callback } from "./Callback";
+import { VerifyOtp } from "./VerifyOtp";
 
 AuthSphere.initAuth({
   publicKey: import.meta.env.VITE_AUTHSPHERE_PUBLIC_KEY,
@@ -28,6 +29,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/callback" element={<Callback />} />
+        <Route path="/verify-otp" element={<VerifyOtp />} />
         <Route
           path="/*"
           element={
@@ -125,8 +127,8 @@ export function Callback() {
     }
 
     AuthSphere.handleAuthCallback()
-      .then(() => {
-        navigate("/dashboard", { replace: true });
+      .then((result) => {
+        navigate(result ? "/dashboard" : "/login", { replace: true });
       })
       .catch((err) => {
         console.error("Callback failed:", err);
