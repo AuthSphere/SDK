@@ -74,7 +74,7 @@ window.location.href = "/login";
 
 ## Error Handling with `AuthError`
 
-SDK methods throw `AuthError` with structured properties:
+SDK methods throw `AuthError` for authentication and API errors. Note that local-auth helpers (`register()`, `loginLocal()`, `verifyOTP()`, and `resendVerification()`) do not wrap `fetch()` or `response.json()` failures, so offline requests or invalid JSON can reject with `TypeError` or `SyntaxError`.
 
 | Property      | Type                 | Description                                                |
 | ------------- | -------------------- | ---------------------------------------------------------- |
@@ -92,6 +92,9 @@ try {
 } catch (err) {
   if (err instanceof AuthError) {
     console.error(`[${err.code}] (${err.statusCode ?? "n/a"}): ${err.message}`);
+  } else {
+    console.error("Unexpected error:", err);
+    throw err;
   }
 }
 ```

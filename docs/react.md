@@ -4,13 +4,17 @@
 
 ## 1. Initialize & Wrap Your App
 
-Call `initAuth()` once before rendering, then wrap your app with `<AuthSphereProvider>`. On mount, the provider automatically checks the current session and refreshes tokens if needed.
+Call `initAuth()` once before rendering, then wrap your app routes with `<AuthSphereProvider>`. On mount, the provider automatically checks the current session and refreshes tokens if needed.
+
+> **Important:** Keep your `/callback` route **outside** `<AuthSphereProvider>` (or complete `handleAuthCallback()` before mounting it). Because `<AuthSphereProvider>` calls `refreshSession()` on mount, a stale refresh token in storage can race `handleAuthCallback()` and overwrite or clear the newly issued session.
 
 ```tsx
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AuthSphere, { AuthSphereProvider } from "@authsphere/sdk";
 import App from "./App";
+import { Callback } from "./Callback";
 
 AuthSphere.initAuth({
   publicKey: import.meta.env.VITE_AUTHSPHERE_PUBLIC_KEY,
@@ -21,9 +25,19 @@ AuthSphere.initAuth({
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <AuthSphereProvider>
-      <App />
-    </AuthSphereProvider>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/callback" element={<Callback />} />
+        <Route
+          path="/*"
+          element={
+            <AuthSphereProvider>
+              <App />
+            </AuthSphereProvider>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
   </React.StrictMode>,
 );
 ```
@@ -85,17 +99,16 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
 ## 4. Callback Route Example
 
-Use a ref guard so React StrictMode's double effect invocation does not exchange the one-time authorization code twice. After exchanging the code, call `refreshSession()` so context state updates immediately.
+Mount `Callback` **outside** `<AuthSphereProvider>` so the provider's mount-time `refreshSession()` never races `handleAuthCallback()`. Use a ref guard so React StrictMode's double effect invocation does not exchange the one-time authorization code twice; once tokens are stored, navigate to `/dashboard` where `<AuthSphereProvider>` mounts with the fresh session.
 
 ```tsx
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import AuthSphere, { useAuth } from "@authsphere/sdk";
+import AuthSphere from "@authsphere/sdk";
 
 export function Callback() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { refreshSession } = useAuth();
   const processed = useRef(false);
 
   useEffect(() => {
@@ -103,24 +116,23 @@ export function Callback() {
     processed.current = true;
 
     if (params.get("error") === "email_not_verified") {
-      const email = params.get("email") ?? "";
-      const sdkRequest = params.get("sdk_request") ?? "";
-      navigate(`/verify-otp?email=${email}&sdk_request=${sdkRequest}`, {
-        replace: true,
+      const query = new URLSearchParams({
+        email: params.get("email") ?? "",
+        sdk_request: params.get("sdk_request") ?? "",
       });
+      navigate(`/verify-otp?${query.toString()}`, { replace: true });
       return;
     }
 
     AuthSphere.handleAuthCallback()
-      .then(async () => {
-        await refreshSession();
+      .then(() => {
         navigate("/dashboard", { replace: true });
       })
       .catch((err) => {
         console.error("Callback failed:", err);
         navigate("/login", { replace: true });
       });
-  }, [navigate, params, refreshSession]);
+  }, [navigate, params]);
 
   return <div>Authenticating...</div>;
 }
