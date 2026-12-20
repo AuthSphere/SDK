@@ -5,9 +5,9 @@
 
 TypeScript client library for AuthSphere identity orchestration.
 
-[![npm version](https://img.shields.io/npm/v/@authspherejs/sdk.svg?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/@authspherejs/sdk)
-[![license](https://img.shields.io/npm/l/@authspherejs/sdk.svg?style=for-the-badge)](https://github.com/AuthSphere/SDK-/blob/main/LICENSE)
-[![bundle size](https://img.shields.io/bundlephobia/minzip/@authspherejs/sdk?style=for-the-badge)](https://bundlephobia.com/package/@authspherejs/sdk)
+[![npm version](https://img.shields.io/npm/v/@authsphere/sdk.svg?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/@authsphere/sdk)
+[![license](https://img.shields.io/npm/l/@authsphere/sdk.svg?style=for-the-badge)](https://github.com/AuthSphere/SDK/blob/main/LICENSE)
+[![bundle size](https://img.shields.io/bundlephobia/minzip/@authsphere/sdk?style=for-the-badge)](https://bundlephobia.com/package/@authsphere/sdk)
 
 <p>
   <a href="#installation">Installation</a> •
@@ -32,7 +32,7 @@ The AuthSphere SDK is a zero-dependency TypeScript library that abstracts OpenID
 ## Installation
 
 ```bash
-npm install @authspherejs/sdk
+npm install @authsphere/sdk
 ```
 
 ## Usage
@@ -42,7 +42,7 @@ npm install @authspherejs/sdk
 Configure the SDK singleton at your application root.
 
 ```typescript
-import AuthSphere from "@authspherejs/sdk";
+import AuthSphere from "@authsphere/sdk";
 
 AuthSphere.initAuth({
   publicKey: "YOUR_PROJECT_PUB_KEY",
@@ -80,7 +80,7 @@ Exchange the authorization code for a session on your callback route.
 ```tsx
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import AuthSphere from "@authspherejs/sdk";
+import AuthSphere from "@authsphere/sdk";
 
 const Callback = () => {
   const navigate = useNavigate();

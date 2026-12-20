@@ -35,3 +35,22 @@ jobs:
         run: npm install -g npm@latest
       - run: npm ci
       - run: npm publish --provenance --access public
+
+  publish-github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com/
+          scope: "@authsphere"
+      - run: npm ci
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
