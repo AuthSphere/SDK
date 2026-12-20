@@ -18,7 +18,7 @@ yarn add @authsphere/sdk
 
 ### Peer Dependencies
 
-If you use the React bindings (`AuthSphereProvider`, `useAuth`), install React 19:
+Because the root entry point re-exports the React bindings, install React 19 in all projects that consume `@authsphere/sdk` (in environments that do not auto-install peer dependencies):
 
 - `react` `^19.2.8`
 - `react-dom` `^19.2.8`

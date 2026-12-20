@@ -32,7 +32,7 @@ if (valid) {
 3. Retries the request once after refreshing tokens if the server responds with `401`.
 
 ```ts
-import { fetchWithAuth, AuthError } from "@authsphere/sdk";
+import { fetchWithAuth, isAuthenticated, AuthError } from "@authsphere/sdk";
 
 async function loadProfile() {
   try {
@@ -50,9 +50,11 @@ async function loadProfile() {
     return await res.json();
   } catch (err) {
     if (err instanceof AuthError) {
-      // Session expired or user is not authenticated
-      console.error("Auth error:", err.message);
-      window.location.href = "/login";
+      // fetchWithAuth() throws AuthError for both expired sessions and network failures
+      console.error("Request failed:", err.message);
+      if (!isAuthenticated()) {
+        window.location.href = "/login";
+      }
     }
     throw err;
   }

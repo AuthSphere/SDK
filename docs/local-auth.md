@@ -24,6 +24,9 @@ async function handleRegister(
   } catch (err) {
     if (err instanceof AuthError) {
       console.error("Registration failed:", err.message);
+    } else {
+      console.error("Unexpected registration error:", err);
+      throw err;
     }
   }
 }
@@ -58,6 +61,9 @@ async function handleLogin(email: string, password: string) {
 
     if (err instanceof AuthError) {
       console.error("Login failed:", err.message);
+    } else {
+      console.error("Unexpected login error:", err);
+      throw err;
     }
   }
 }
@@ -82,7 +88,11 @@ async function handleVerifyOtp(
       sdk_request: sdkRequest,
     });
 
-    if (res?.redirect) {
+    // When the backend responds with an HTTP redirect, verifyOTP() navigates
+    // immediately and returns undefined — do not overwrite it with /login.
+    if (!res) return;
+
+    if (res.redirect) {
       window.location.href = res.redirect;
       return;
     }
@@ -92,6 +102,9 @@ async function handleVerifyOtp(
   } catch (err) {
     if (err instanceof AuthError) {
       console.error("OTP verification failed:", err.message);
+    } else {
+      console.error("Unexpected OTP verification error:", err);
+      throw err;
     }
   }
 }
@@ -109,6 +122,9 @@ async function handleResend(email: string) {
   } catch (err) {
     if (err instanceof AuthError) {
       console.error("Failed to resend OTP:", err.message);
+    } else {
+      console.error("Unexpected resend error:", err);
+      throw err;
     }
   }
 }
