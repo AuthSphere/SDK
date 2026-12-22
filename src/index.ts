@@ -1,50 +1,50 @@
 // package/src/index.ts
 
-import { handleAuthCallback } from "./client/callback";
-import { redirectToLogin } from "./client/redirect";
-import { initAuth } from "./config/options";
+import { handleAuthCallback } from "./client/callback.js";
+import { redirectToLogin } from "./client/redirect.js";
+import { initAuth } from "./config/options.js";
 import {
   getToken,
   getUser,
   isAuthenticated,
   logout,
   ensureAuthenticated,
-} from "./client/session";
-import { fetchWithAuth } from "./client/api";
-import { AuthError } from "./utils/errors";
+} from "./client/session.js";
+import { fetchWithAuth } from "./client/api.js";
+import { AuthError } from "./utils/errors.js";
 import {
   register,
   loginLocal,
   verifyOTP,
   resendVerification,
-} from "./client/local";
+} from "./client/local.js";
 import {
   getProjectUsers,
   deleteProjectUser,
   toggleUserVerification,
-} from "./client/management";
+} from "./client/management.js";
 
 // =======================
 // Config
 // =======================
-export { initAuth } from "./config/options";
+export { initAuth } from "./config/options.js";
 
 // =======================
 // Auth Flow
 // =======================
-export { redirectToLogin } from "./client/redirect";
-export { handleAuthCallback } from "./client/callback";
+export { redirectToLogin } from "./client/redirect.js";
+export { handleAuthCallback } from "./client/callback.js";
 export {
   register,
   loginLocal,
   verifyOTP,
   resendVerification,
-} from "./client/local";
+} from "./client/local.js";
 export {
   getProjectUsers,
   deleteProjectUser,
   toggleUserVerification,
-} from "./client/management";
+} from "./client/management.js";
 
 // =======================
 // Session
@@ -55,22 +55,22 @@ export {
   logout,
   getToken,
   ensureAuthenticated,
-} from "./client/session";
+} from "./client/session.js";
 
 // =======================
 // API
 // =======================
-export { fetchWithAuth } from "./client/api";
+export { fetchWithAuth } from "./client/api.js";
 
 // =======================
 // Errors
 // =======================
-export { AuthError } from "./utils/errors";
+export { AuthError } from "./utils/errors.js";
 
 // =======================
 // Types
 // =======================
-export type { AuthConfig, AuthUser, AuthTokens, Provider } from "./types";
+export type { AuthConfig, AuthUser, AuthTokens, Provider } from "./types.js";
 
 // =======================
 // Default Export (DX Friendly)
@@ -98,6 +98,6 @@ const AuthSphere = {
 // =======================
 // React
 // =======================
-export * from "./react";
+export * from "./react/index.js";
 
 export default AuthSphere;

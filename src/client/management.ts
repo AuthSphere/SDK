@@ -1,5 +1,5 @@
-import { getConfig } from "../config/options";
-import { AuthError } from "../utils/errors";
+import { getConfig } from "../config/options.js";
+import { AuthError } from "../utils/errors.js";
 
 /**
  * Management APIs for AuthSphere.

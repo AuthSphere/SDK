@@ -1,11 +1,11 @@
-import { getConfig } from "../config/options";
+import { getConfig } from "../config/options.js";
 import {
   generateCodeVerifier,
   generateCodeChallenge,
   generateState,
-} from "../utils/pkce";
-import { setCodeVerifier, setState } from "../utils/storage";
-import type { Provider } from "../types";
+} from "../utils/pkce.js";
+import { setCodeVerifier, setState } from "../utils/storage.js";
+import type { Provider } from "../types.js";
 
 const DEFAULT_BASE_URL = "https://api.authsphere.com";
 

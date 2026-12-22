@@ -1,11 +1,11 @@
-import { getConfig } from "../config/options";
-import { AuthError } from "../utils/errors";
+import { getConfig } from "../config/options.js";
+import { AuthError } from "../utils/errors.js";
 import {
   generateCodeVerifier,
   generateCodeChallenge,
   generateState,
-} from "../utils/pkce";
-import { setCodeVerifier, setState } from "../utils/storage";
+} from "../utils/pkce.js";
+import { setCodeVerifier, setState } from "../utils/storage.js";
 
 /**
  * Register a user locally using email and password.
