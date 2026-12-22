@@ -2,16 +2,25 @@
 
 import { handleAuthCallback } from "./client/callback.js";
 import { redirectToLogin } from "./client/redirect.js";
-import { initAuth } from "./config/options.js";
+import { getConfig, initAuth, isInitialized } from "./config/options.js";
 import {
   getToken,
   getUser,
+  getValidToken,
   isAuthenticated,
   logout,
   ensureAuthenticated,
 } from "./client/session.js";
+import { refreshTokens } from "./client/refresh.js";
 import { fetchWithAuth } from "./client/api.js";
-import { AuthError } from "./utils/errors.js";
+import {
+  AuthError,
+  ConfigError,
+  NetworkError,
+  PKCEError,
+  StateValidationError,
+  TokenExpiredError,
+} from "./utils/errors.js";
 import {
   register,
   loginLocal,
@@ -24,14 +33,10 @@ import {
   toggleUserVerification,
 } from "./client/management.js";
 
-// =======================
 // Config
-// =======================
-export { initAuth } from "./config/options.js";
+export { initAuth, getConfig, isInitialized } from "./config/options.js";
 
-// =======================
 // Auth Flow
-// =======================
 export { redirectToLogin } from "./client/redirect.js";
 export { handleAuthCallback } from "./client/callback.js";
 export {
@@ -46,46 +51,62 @@ export {
   toggleUserVerification,
 } from "./client/management.js";
 
-// =======================
 // Session
-// =======================
 export {
   getUser,
   isAuthenticated,
   logout,
   getToken,
+  getValidToken,
   ensureAuthenticated,
 } from "./client/session.js";
+export { refreshTokens } from "./client/refresh.js";
 
-// =======================
 // API
-// =======================
 export { fetchWithAuth } from "./client/api.js";
 
-// =======================
 // Errors
-// =======================
-export { AuthError } from "./utils/errors.js";
+export {
+  AuthError,
+  ConfigError,
+  NetworkError,
+  TokenExpiredError,
+  PKCEError,
+  StateValidationError,
+} from "./utils/errors.js";
 
-// =======================
 // Types
-// =======================
-export type { AuthConfig, AuthUser, AuthTokens, Provider } from "./types.js";
+export type {
+  AuthConfig,
+  AuthResponse,
+  AuthTokens,
+  AuthUser,
+  Provider,
+  RefreshTokenRequest,
+  TokenExchangeRequest,
+} from "./types.js";
 
-// =======================
-// Default Export (DX Friendly)
-// =======================
+// Default Export
 const AuthSphere = {
   initAuth,
+  getConfig,
+  isInitialized,
   redirectToLogin,
   handleAuthCallback,
   getUser,
   isAuthenticated,
   logout,
   getToken,
+  getValidToken,
   ensureAuthenticated,
+  refreshTokens,
   fetchWithAuth,
   AuthError,
+  ConfigError,
+  NetworkError,
+  TokenExpiredError,
+  PKCEError,
+  StateValidationError,
   register,
   loginLocal,
   verifyOTP,
@@ -95,9 +116,7 @@ const AuthSphere = {
   toggleUserVerification,
 };
 
-// =======================
-// React
-// =======================
+// React bindings
 export * from "./react/index.js";
 
 export default AuthSphere;

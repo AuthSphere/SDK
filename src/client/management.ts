@@ -1,10 +1,39 @@
 import { getConfig } from "../config/options.js";
 import { AuthError } from "../utils/errors.js";
+import { normalizeBaseUrl, parseJsonSafely } from "../utils/http.js";
 
 /**
  * Management APIs for AuthSphere.
  * Note: These require a valid developer token (JWT).
  */
+
+async function managementFetch(
+  path: string,
+  method: "GET" | "DELETE" | "PATCH",
+  developerToken: string,
+  fallbackMessage: string,
+) {
+  const options = getConfig();
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${developerToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  const data = await parseJsonSafely<{ message?: string }>(response);
+  if (!response.ok) {
+    throw new AuthError(
+      data?.message || fallbackMessage,
+      "MANAGEMENT_API_ERROR",
+      response.status,
+    );
+  }
+
+  return data;
+}
 
 /**
  * Fetch all end-users for a specific project.
@@ -13,24 +42,12 @@ export async function getProjectUsers(
   projectId: string,
   developerToken: string,
 ) {
-  const options = getConfig();
-  const response = await fetch(
-    `${options.baseUrl}/projects/${projectId}/users`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${developerToken}`,
-        "Content-Type": "application/json",
-      },
-    },
+  return managementFetch(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/users`,
+    "GET",
+    developerToken,
+    "Failed to fetch project users",
   );
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new AuthError(data.message || "Failed to fetch project users");
-  }
-
-  return data;
 }
 
 /**
@@ -41,24 +58,12 @@ export async function deleteProjectUser(
   userId: string,
   developerToken: string,
 ) {
-  const options = getConfig();
-  const response = await fetch(
-    `${options.baseUrl}/projects/${projectId}/users/${userId}`,
-    {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${developerToken}`,
-        "Content-Type": "application/json",
-      },
-    },
+  return managementFetch(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
+    "DELETE",
+    developerToken,
+    "Failed to delete user",
   );
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new AuthError(data.message || "Failed to delete user");
-  }
-
-  return data;
 }
 
 /**
@@ -69,22 +74,10 @@ export async function toggleUserVerification(
   userId: string,
   developerToken: string,
 ) {
-  const options = getConfig();
-  const response = await fetch(
-    `${options.baseUrl}/projects/${projectId}/users/${userId}/verify`,
-    {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${developerToken}`,
-        "Content-Type": "application/json",
-      },
-    },
+  return managementFetch(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}/verify`,
+    "PATCH",
+    developerToken,
+    "Failed to toggle user verification",
   );
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new AuthError(data.message || "Failed to toggle user verification");
-  }
-
-  return data;
 }

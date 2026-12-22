@@ -1,5 +1,11 @@
 import { getConfig } from "../config/options.js";
-import { AuthError } from "../utils/errors.js";
+import {
+  AuthError,
+  NetworkError,
+  PKCEError,
+  StateValidationError,
+} from "../utils/errors.js";
+import { normalizeBaseUrl, parseJsonSafely } from "../utils/http.js";
 import {
   getCodeVerifier,
   clearCodeVerifier,
@@ -12,7 +18,11 @@ import {
 } from "../utils/storage.js";
 import type { AuthResponse } from "../types.js";
 
-const DEFAULT_BASE_URL = "http://localhost:8000";
+function cleanCallbackUrl() {
+  if (typeof window !== "undefined" && window.history?.replaceState) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+}
 
 export async function handleAuthCallback(): Promise<AuthResponse | null> {
   const params = new URLSearchParams(window.location.search);
@@ -20,43 +30,38 @@ export async function handleAuthCallback(): Promise<AuthResponse | null> {
   const state = params.get("state");
   const error = params.get("error");
 
-  // ✅ CHECK FOR ERROR RESPONSE
   if (error) {
+    clearState();
+    clearCodeVerifier();
+    cleanCallbackUrl();
     const errorDescription =
       params.get("error_description") || "Authentication failed";
-    throw new AuthError(`${error}: ${errorDescription}`);
+    throw new AuthError(`${error}: ${errorDescription}`, error.toUpperCase());
   }
 
-  // ✅ NO CODE = NOT A CALLBACK
   if (!code) return null;
 
-  // ✅ CSRF PROTECTION - VERIFY STATE
   const storedState = getState();
-  if (!storedState || state !== storedState) {
-    clearState();
-    throw new AuthError("Invalid state parameter - possible CSRF attack");
-  }
   clearState();
+  if (!storedState || state !== storedState) {
+    clearCodeVerifier();
+    cleanCallbackUrl();
+    throw new StateValidationError(
+      "Invalid state parameter - possible CSRF attack",
+    );
+  }
 
-  // ✅ PKCE CODE VERIFIER
   const codeVerifier = getCodeVerifier();
-  if (!codeVerifier) {
-    throw new AuthError("Missing code verifier - invalid flow");
-  }
   clearCodeVerifier();
-
-  // ✅ GET CONFIG
-  const { publicKey, redirectUri, baseUrl } = getConfig();
-
-  if (!publicKey || !redirectUri) {
-    throw new AuthError("AuthConfig missing publicKey or redirectUri");
+  if (!codeVerifier) {
+    cleanCallbackUrl();
+    throw new PKCEError("Missing code verifier - invalid flow");
   }
 
-  const tokenUrl = `${(baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "")}/sdk/token`;
+  const { publicKey, redirectUri, baseUrl } = getConfig();
+  const tokenUrl = `${normalizeBaseUrl(baseUrl)}/sdk/token`;
 
   try {
-    console.log("🔄 Exchanging authorization code for tokens...");
-
     const res = await fetch(tokenUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -68,59 +73,57 @@ export async function handleAuthCallback(): Promise<AuthResponse | null> {
       }),
     });
 
-    if (!res.ok) {
-      let errorData;
-      try {
-        errorData = await res.json();
-      } catch {
-        errorData = { message: `HTTP ${res.status}: Token exchange failed` };
+    const data = await parseJsonSafely<
+      AuthResponse & {
+        data?: AuthResponse;
+        message?: string;
+        error_description?: string;
       }
+    >(res);
+
+    if (!res.ok) {
       throw new AuthError(
-        errorData.message ||
-          errorData.error_description ||
-          "Token exchange failed",
+        data?.message ||
+          data?.error_description ||
+          `HTTP ${res.status}: Token exchange failed`,
+        "TOKEN_EXCHANGE_FAILED",
+        res.status,
       );
     }
 
-    let data: AuthResponse;
-    try {
-      data = await res.json();
-    } catch {
-      throw new AuthError("Invalid JSON response from server");
+    if (!data) {
+      throw new AuthError(
+        "Invalid JSON response from server",
+        "INVALID_RESPONSE",
+        res.status,
+      );
     }
 
-    // ✅ VALIDATE RESPONSE STRUCTURE
-    // Backend wraps response as {success, message, data: {accessToken, ...}}
-    // Unwrap the envelope if present, fall back to root-level for compatibility.
-    const envelope = data as unknown as Record<string, unknown>;
     const tokenData: AuthResponse =
-      envelope && envelope.success && envelope.data
-        ? (envelope.data as AuthResponse)
-        : data;
+      data.success && data.data ? data.data : data;
 
-    if (!tokenData || !tokenData.accessToken || !tokenData.user) {
-      console.error("Invalid token response:", data);
-      throw new AuthError("Invalid token response from server");
+    if (!tokenData.accessToken || !tokenData.user) {
+      throw new AuthError(
+        "Invalid token response from server",
+        "INVALID_RESPONSE",
+        res.status,
+      );
     }
 
-    // ✅ STORE TOKENS AND USER
     setAccessToken(tokenData.accessToken);
     setRefreshToken(tokenData.refreshToken);
     setUser(tokenData.user);
 
-    // Use expiresAt from server or calculate default
     const expiresAt = tokenData.expiresAt || Date.now() + 24 * 60 * 60 * 1000;
     setExpiresAt(expiresAt);
 
-    console.log("✓ Authentication successful:", tokenData.user.email);
-
-    // ✅ CLEAN URL (REMOVE QUERY PARAMS)
-    window.history.replaceState({}, document.title, window.location.pathname);
-
+    cleanCallbackUrl();
     return tokenData;
   } catch (err) {
-    console.error("Token exchange error:", err);
+    cleanCallbackUrl();
     if (err instanceof AuthError) throw err;
-    throw new AuthError(`Authentication failed: ${(err as Error).message}`);
+    throw new NetworkError(
+      `Authentication failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 }
