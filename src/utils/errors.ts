@@ -20,7 +20,10 @@ export class AuthError extends Error {
 
     // Fix prototype chain for instanceof
     Object.setPrototypeOf(this, new.target.prototype);
-    Object.freeze(this); // optional, prevent mutation
+    // Only freeze when instantiated directly so subclasses can assign `this.name`
+    if (new.target === AuthError) {
+      Object.freeze(this);
+    }
   }
 }
 
@@ -30,7 +33,9 @@ export class ConfigError extends Error {
     super(message);
     this.name = "ConfigError";
     Object.setPrototypeOf(this, new.target.prototype);
-    Object.freeze(this);
+    if (new.target === ConfigError) {
+      Object.freeze(this);
+    }
   }
 }
 

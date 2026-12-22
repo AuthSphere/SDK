@@ -1,12 +1,12 @@
-import { getConfig } from "../config/options";
-import { AuthError } from "../utils/errors";
+import { getConfig } from "../config/options.js";
+import { AuthError } from "../utils/errors.js";
 import {
   getRefreshToken,
   setAccessToken,
   setRefreshToken,
   setExpiresAt,
   clearAll,
-} from "../utils/storage";
+} from "../utils/storage.js";
 
 let isRefreshing = false;
 let refreshPromise: Promise<void> | null = null;

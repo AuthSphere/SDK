@@ -1,5 +1,5 @@
-import { getConfig } from "../config/options";
-import { AuthError } from "../utils/errors";
+import { getConfig } from "../config/options.js";
+import { AuthError } from "../utils/errors.js";
 import {
   getCodeVerifier,
   clearCodeVerifier,
@@ -9,8 +9,8 @@ import {
   setRefreshToken,
   setUser,
   setExpiresAt,
-} from "../utils/storage";
-import type { AuthResponse } from "../types";
+} from "../utils/storage.js";
+import type { AuthResponse } from "../types.js";
 
 const DEFAULT_BASE_URL = "http://localhost:8000";
 

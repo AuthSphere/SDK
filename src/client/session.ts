@@ -4,10 +4,10 @@ import {
   getRefreshToken,
   clearAll,
   isTokenExpired,
-} from "../utils/storage";
-import { refreshTokens } from "./refresh";
-import { getConfig } from "../config/options";
-import type { AuthUser } from "../types";
+} from "../utils/storage.js";
+import { refreshTokens } from "./refresh.js";
+import { getConfig } from "../config/options.js";
+import type { AuthUser } from "../types.js";
 
 /** Get current user from storage */
 export function getUser(): AuthUser | null {

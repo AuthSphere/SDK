@@ -3,8 +3,8 @@ import {
   getUser,
   ensureAuthenticated,
   logout as sdkLogout,
-} from "../client/session";
-import type { AuthUser } from "../types";
+} from "../client/session.js";
+import type { AuthUser } from "../types.js";
 
 export interface AuthContextType {
   user: AuthUser | null;

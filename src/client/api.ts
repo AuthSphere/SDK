@@ -1,7 +1,7 @@
 // package/src/client/api.ts
-import { getAccessToken, isTokenExpired } from "../utils/storage";
-import { refreshTokens } from "./refresh";
-import { AuthError } from "../utils/errors";
+import { getAccessToken, isTokenExpired } from "../utils/storage.js";
+import { refreshTokens } from "./refresh.js";
+import { AuthError } from "../utils/errors.js";
 
 /**
  * Fetch wrapper that automatically handles authentication
