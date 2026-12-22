@@ -1,6 +1,15 @@
 // package/src/types.ts
 
-export type Provider = "google" | "github" | "discord";
+export type Provider =
+  | "local"
+  | "google"
+  | "github"
+  | "discord"
+  | "linkedin"
+  | "gitlab"
+  | "twitch"
+  | "bitbucket"
+  | "microsoft";
 
 export interface AuthConfig {
   publicKey: string;
@@ -22,7 +31,7 @@ export interface AuthUser {
 export interface AuthTokens {
   readonly accessToken: string;
   readonly refreshToken: string;
-  readonly expiresAt: number; // or Date if you prefer
+  readonly expiresAt: number;
 }
 
 export interface AuthResponse {
@@ -31,7 +40,7 @@ export interface AuthResponse {
   user: AuthUser;
   accessToken: string;
   refreshToken: string;
-  metadata?: Record<string, unknown>; // optional future-proof
+  metadata?: Record<string, unknown>;
 }
 
 export interface TokenExchangeRequest {

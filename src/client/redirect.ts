@@ -1,4 +1,6 @@
 import { getConfig } from "../config/options.js";
+import { ConfigError } from "../utils/errors.js";
+import { isSafeHttpUrl, normalizeBaseUrl } from "../utils/http.js";
 import {
   generateCodeVerifier,
   generateCodeChallenge,
@@ -7,28 +9,28 @@ import {
 import { setCodeVerifier, setState } from "../utils/storage.js";
 import type { Provider } from "../types.js";
 
-const DEFAULT_BASE_URL = "https://api.authsphere.com";
-
 export async function redirectToLogin(provider: Provider): Promise<void> {
   const { publicKey, projectId, redirectUri, baseUrl } = getConfig();
 
   if (!publicKey || !projectId || !redirectUri) {
-    throw new Error("AuthConfig missing publicKey, projectId or redirectUri");
+    throw new ConfigError(
+      "AuthConfig missing publicKey, projectId or redirectUri",
+    );
   }
 
-  // Generate PKCE parameters
+  const authBase = normalizeBaseUrl(baseUrl);
+  if (!isSafeHttpUrl(authBase)) {
+    throw new ConfigError("baseUrl must be a valid http(s) URL");
+  }
+
   const codeVerifier = generateCodeVerifier();
   const codeChallenge = await generateCodeChallenge(codeVerifier);
   const state = generateState();
 
-  // Store for later verification
   setCodeVerifier(codeVerifier);
   setState(state);
 
-  // Build authorization URL
-  const authBase = (baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "");
   const url = new URL(`${authBase}/sdk/authorize`);
-
   const params = {
     public_key: publicKey,
     project_id: projectId,
@@ -44,6 +46,5 @@ export async function redirectToLogin(provider: Provider): Promise<void> {
     url.searchParams.set(key, value),
   );
 
-  // Redirect
   window.location.href = url.toString();
 }

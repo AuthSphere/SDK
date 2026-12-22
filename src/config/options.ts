@@ -1,29 +1,29 @@
 import type { AuthConfig } from "../types.js";
-
-const DEFAULT_BASE_URL = "http://localhost:8000";
+import { ConfigError } from "../utils/errors.js";
+import { isSafeHttpUrl, normalizeBaseUrl } from "../utils/http.js";
 
 let config: AuthConfig | null = null;
 
-/** Initialize SDK with required config */
+/** Initialize SDK with required config (does not mutate caller object) */
 export function initAuth(options: AuthConfig): void {
-  if (!options.publicKey) throw new Error("publicKey is required");
-  if (!options.projectId) throw new Error("projectId is required");
-  if (!options.redirectUri) throw new Error("redirectUri is required");
+  if (!options?.publicKey) throw new ConfigError("publicKey is required");
+  if (!options.projectId) throw new ConfigError("projectId is required");
+  if (!options.redirectUri) throw new ConfigError("redirectUri is required");
 
-  // Validate URL format
-  try {
-    new URL(options.redirectUri);
-  } catch {
-    throw new Error("redirectUri must be a valid URL");
+  if (!isSafeHttpUrl(options.redirectUri)) {
+    throw new ConfigError("redirectUri must be a valid http(s) URL");
   }
 
-  if (!options.baseUrl) options.baseUrl = DEFAULT_BASE_URL;
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  if (!isSafeHttpUrl(baseUrl)) {
+    throw new ConfigError("baseUrl must be a valid http(s) URL");
+  }
 
   config = {
     publicKey: options.publicKey,
     projectId: options.projectId,
     redirectUri: options.redirectUri,
-    baseUrl: options.baseUrl,
+    baseUrl,
     onTokenRefresh: options.onTokenRefresh,
     onAuthError: options.onAuthError,
   };
@@ -32,9 +32,9 @@ export function initAuth(options: AuthConfig): void {
 /** Get current SDK configuration */
 export function getConfig(): AuthConfig {
   if (!config) {
-    throw new Error("AuthSphere not initialized. Call initAuth() first.");
+    throw new ConfigError("AuthSphere not initialized. Call initAuth() first.");
   }
-  return Object.freeze(config); // prevent mutation
+  return Object.freeze({ ...config });
 }
 
 /** Check if SDK has been initialized */

@@ -1,11 +1,21 @@
 import { getConfig } from "../config/options.js";
 import { AuthError } from "../utils/errors.js";
 import {
+  isSafeHttpUrl,
+  normalizeBaseUrl,
+  parseJsonSafely,
+} from "../utils/http.js";
+import {
   generateCodeVerifier,
   generateCodeChallenge,
   generateState,
 } from "../utils/pkce.js";
-import { setCodeVerifier, setState } from "../utils/storage.js";
+import {
+  clearCodeVerifier,
+  clearState,
+  setCodeVerifier,
+  setState,
+} from "../utils/storage.js";
 
 /**
  * Register a user locally using email and password.
@@ -17,8 +27,9 @@ export async function register(params: {
   sdk_request?: string;
 }) {
   const options = getConfig();
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
 
-  const response = await fetch(`${options.baseUrl}/sdk/register`, {
+  const response = await fetch(`${baseUrl}/sdk/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -28,9 +39,13 @@ export async function register(params: {
     }),
   });
 
-  const data = await response.json();
+  const data = await parseJsonSafely<{ message?: string }>(response);
   if (!response.ok) {
-    throw new AuthError(data.message || "Registration failed");
+    throw new AuthError(
+      data?.message || "Registration failed",
+      "REGISTER_ERROR",
+      response.status,
+    );
   }
 
   return data;
@@ -41,8 +56,8 @@ export async function register(params: {
  */
 export async function loginLocal(params: { email: string; password: string }) {
   const options = getConfig();
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
 
-  // 1. Generate real PKCE state/verifier and STORE them
   const state = generateState();
   const codeVerifier = generateCodeVerifier();
   const codeChallenge = await generateCodeChallenge(codeVerifier);
@@ -50,61 +65,99 @@ export async function loginLocal(params: { email: string; password: string }) {
   setState(state);
   setCodeVerifier(codeVerifier);
 
-  const authUrl = new URL(`${options.baseUrl}/sdk/authorize`);
-  authUrl.searchParams.set("public_key", options.publicKey);
-  authUrl.searchParams.set("project_id", options.projectId);
-  authUrl.searchParams.set("redirect_uri", options.redirectUri);
-  authUrl.searchParams.set("provider", "local");
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("code_challenge", codeChallenge);
-  authUrl.searchParams.set("code_challenge_method", "S256");
-  authUrl.searchParams.set("state", state);
-  authUrl.searchParams.set("json", "true");
+  try {
+    const authUrl = new URL(`${baseUrl}/sdk/authorize`);
+    authUrl.searchParams.set("public_key", options.publicKey);
+    authUrl.searchParams.set("project_id", options.projectId);
+    authUrl.searchParams.set("redirect_uri", options.redirectUri);
+    authUrl.searchParams.set("provider", "local");
+    authUrl.searchParams.set("response_type", "code");
+    authUrl.searchParams.set("code_challenge", codeChallenge);
+    authUrl.searchParams.set("code_challenge_method", "S256");
+    authUrl.searchParams.set("state", state);
+    authUrl.searchParams.set("json", "true");
 
-  const authResponse = await fetch(authUrl.toString(), {
-    headers: { Accept: "application/json" },
-  });
+    const authResponse = await fetch(authUrl.toString(), {
+      headers: { Accept: "application/json" },
+    });
 
-  if (!authResponse.ok) {
-    const errorData = await authResponse.json();
-    throw new AuthError(
-      errorData.error_description || "Auth initiation failed",
-    );
-  }
+    const authJson = await parseJsonSafely<{
+      requestId?: string;
+      data?: { requestId?: string };
+      error_description?: string;
+      message?: string;
+    }>(authResponse);
 
-  const authJson = await authResponse.json();
-  // Backend wraps as {success, message, data: {requestId}} — unwrap if needed
-  const { requestId } = authJson.data || authJson;
-
-  // 2. Perform the actual login
-  const loginResponse = await fetch(`${options.baseUrl}/sdk/login-local`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...params,
-      public_key: options.publicKey,
-      projectId: options.projectId,
-      sdk_request: requestId,
-    }),
-  });
-
-  const data = await loginResponse.json();
-
-  if (!loginResponse.ok) {
-    // If not verified, the backend returns 403 with sdk_request
-    if (
-      loginResponse.status === 403 &&
-      data.error_code === "EMAIL_NOT_VERIFIED"
-    ) {
-      throw new AuthError(data.message, "EMAIL_NOT_VERIFIED", 403, {
-        sdk_request: data.sdk_request,
-        email: params.email,
-      });
+    if (!authResponse.ok) {
+      throw new AuthError(
+        authJson?.error_description ||
+          authJson?.message ||
+          "Auth initiation failed",
+        "AUTH_ERROR",
+        authResponse.status,
+      );
     }
-    throw new AuthError(data.message || "Login failed");
-  }
 
-  return data;
+    const requestId = authJson?.data?.requestId ?? authJson?.requestId;
+    if (!requestId) {
+      throw new AuthError(
+        "Server did not return an authorization request ID",
+        "AUTH_ERROR",
+        authResponse.status,
+      );
+    }
+
+    const loginResponse = await fetch(`${baseUrl}/sdk/login-local`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...params,
+        public_key: options.publicKey,
+        projectId: options.projectId,
+        sdk_request: requestId,
+      }),
+    });
+
+    const data = await parseJsonSafely<{
+      message?: string;
+      error_code?: string;
+      sdk_request?: string;
+      redirect?: string;
+      success?: boolean;
+    }>(loginResponse);
+
+    if (!loginResponse.ok) {
+      if (
+        loginResponse.status === 403 &&
+        data?.error_code === "EMAIL_NOT_VERIFIED"
+      ) {
+        // Keep PKCE state intact so OTP verification can complete the flow
+        throw new AuthError(
+          data.message || "Email not verified",
+          "EMAIL_NOT_VERIFIED",
+          403,
+          {
+            sdk_request: data.sdk_request || requestId,
+            email: params.email,
+          },
+        );
+      }
+      throw new AuthError(
+        data?.message || "Login failed",
+        data?.error_code || "AUTH_ERROR",
+        loginResponse.status,
+      );
+    }
+
+    return data;
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "EMAIL_NOT_VERIFIED") {
+      throw err;
+    }
+    clearState();
+    clearCodeVerifier();
+    throw err;
+  }
 }
 
 /**
@@ -116,7 +169,9 @@ export async function verifyOTP(params: {
   sdk_request?: string;
 }) {
   const options = getConfig();
-  const response = await fetch(`${options.baseUrl}/sdk/verify-otp`, {
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+
+  const response = await fetch(`${baseUrl}/sdk/verify-otp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -125,24 +180,41 @@ export async function verifyOTP(params: {
     }),
   });
 
-  // If successful and sdk_request was provided, backend redirects in handleSDKCallback.
-  // We need to handle that redirect if the fetch follows it, or check the final URL.
-  // If it's a browser redirect
   if (response.redirected) {
+    if (!response.ok) {
+      throw new AuthError(
+        "Verification redirect failed",
+        "OTP_VERIFICATION_ERROR",
+        response.status,
+      );
+    }
+    if (!isSafeHttpUrl(response.url)) {
+      throw new AuthError(
+        "Unsafe redirect URL blocked",
+        "UNSAFE_REDIRECT",
+        400,
+      );
+    }
     window.location.href = response.url;
-    return;
+    return undefined;
   }
 
-  const data = await response.json();
-
-  // If it's a JSON redirect (standard in AuthSphere new API)
-  // If it's a JSON redirect (standard in AuthSphere new API)
-  if (data.redirect) {
-    return data;
-  }
+  const data = await parseJsonSafely<{
+    message?: string;
+    redirect?: string;
+    success?: boolean;
+  }>(response);
 
   if (!response.ok) {
-    throw new AuthError(data.message || "Verification failed");
+    throw new AuthError(
+      data?.message || "Verification failed",
+      "OTP_VERIFICATION_ERROR",
+      response.status,
+    );
+  }
+
+  if (data?.redirect && !isSafeHttpUrl(data.redirect)) {
+    throw new AuthError("Unsafe redirect URL blocked", "UNSAFE_REDIRECT", 400);
   }
 
   return data;
@@ -151,20 +223,32 @@ export async function verifyOTP(params: {
 /**
  * Resend verification OTP.
  */
-export async function resendVerification(email: string) {
+export async function resendVerification(
+  email: string,
+  sdk_request?: string,
+) {
   const options = getConfig();
-  const response = await fetch(`${options.baseUrl}/sdk/resend-verification`, {
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+
+  const response = await fetch(`${baseUrl}/sdk/resend-verification`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       email,
       public_key: options.publicKey,
+      ...(sdk_request ? { sdk_request } : {}),
     }),
   });
 
-  const data = await response.json();
+  const data = await parseJsonSafely<{ message?: string; success?: boolean }>(
+    response,
+  );
   if (!response.ok) {
-    throw new AuthError(data.message || "Failed to resend verification OTP");
+    throw new AuthError(
+      data?.message || "Failed to resend verification OTP",
+      "RESEND_OTP_ERROR",
+      response.status,
+    );
   }
 
   return data;

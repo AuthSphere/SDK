@@ -1,124 +1,132 @@
 import { getConfig } from "../config/options.js";
-import { AuthError } from "../utils/errors.js";
+import { AuthError, NetworkError } from "../utils/errors.js";
+import { normalizeBaseUrl, parseJsonSafely } from "../utils/http.js";
 import {
   getRefreshToken,
   setAccessToken,
   setRefreshToken,
   setExpiresAt,
-  clearAll,
+  clearSession,
 } from "../utils/storage.js";
 
-let isRefreshing = false;
 let refreshPromise: Promise<void> | null = null;
 
-const DEFAULT_BASE_URL = "http://localhost:8000";
+interface TokenRefreshPayload {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt?: number;
+}
 
 export async function refreshTokens(): Promise<void> {
-  if (isRefreshing && refreshPromise) {
-    console.log("⏳ Token refresh already in progress, waiting...");
+  if (refreshPromise) {
     return refreshPromise;
   }
-
-  isRefreshing = true;
 
   refreshPromise = (async () => {
     const { publicKey, baseUrl, onTokenRefresh, onAuthError } = getConfig();
     const refreshToken = getRefreshToken();
 
     if (!refreshToken) {
-      isRefreshing = false;
-      refreshPromise = null;
-      throw new AuthError("No refresh token available");
+      throw new AuthError("No refresh token available", "NO_REFRESH_TOKEN", 401);
     }
 
+    let refreshedTokens: TokenRefreshPayload;
+    let expiresAt: number;
+
     try {
-      if (!publicKey) throw new AuthError("AuthConfig missing publicKey");
+      const res = await fetch(`${normalizeBaseUrl(baseUrl)}/sdk/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          refreshToken,
+          publicKey,
+        }),
+      });
 
-      console.log("🔄 Refreshing tokens...");
-
-      const res = await fetch(
-        `${(baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "")}/sdk/refresh`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            refreshToken, // Changed from refresh_token to refreshToken
-            publicKey, // Changed from public_key to publicKey
-          }),
-        },
-      );
+      const data = await parseJsonSafely<
+        TokenRefreshPayload & {
+          success?: boolean;
+          data?: TokenRefreshPayload;
+          message?: string;
+          error_description?: string;
+        }
+      >(res);
 
       if (!res.ok) {
-        let errorData;
-        try {
-          errorData = await res.json();
-        } catch {
-          errorData = { message: `HTTP ${res.status}: Token refresh failed` };
-        }
         throw new AuthError(
-          errorData.message ||
-            errorData.error_description ||
-            "Token refresh failed",
+          data?.message ||
+            data?.error_description ||
+            `HTTP ${res.status}: Token refresh failed`,
+          "TOKEN_REFRESH_FAILED",
+          res.status,
         );
       }
 
-      interface TokenRefreshPayload {
-        accessToken: string;
-        refreshToken: string;
-        expiresAt?: number;
+      if (!data) {
+        throw new AuthError(
+          "Invalid JSON response from server",
+          "INVALID_RESPONSE",
+          res.status,
+        );
       }
 
-      let data: unknown;
-      try {
-        data = await res.json();
-      } catch {
-        throw new AuthError("Invalid JSON response from server");
-      }
-
-      const envelope = data as {
-        success?: boolean;
-        data?: TokenRefreshPayload;
-      };
       const tokenData: TokenRefreshPayload =
-        envelope && envelope.success && envelope.data
-          ? envelope.data
-          : (data as TokenRefreshPayload);
+        data.success && data.data ? data.data : data;
 
-      if (!tokenData || !tokenData.accessToken || !tokenData.refreshToken) {
-        console.error("Invalid token response:", data);
-        throw new AuthError("Invalid token response from server");
+      if (!tokenData.accessToken || !tokenData.refreshToken) {
+        throw new AuthError(
+          "Invalid token response from server",
+          "INVALID_RESPONSE",
+          res.status,
+        );
       }
 
-      setAccessToken(tokenData.accessToken);
-      setRefreshToken(tokenData.refreshToken);
+      expiresAt = tokenData.expiresAt || Date.now() + 24 * 60 * 60 * 1000;
+      refreshedTokens = {
+        accessToken: tokenData.accessToken,
+        refreshToken: tokenData.refreshToken,
+        expiresAt,
+      };
 
-      const expiresAt = tokenData.expiresAt || Date.now() + 24 * 60 * 60 * 1000;
+      setAccessToken(refreshedTokens.accessToken);
+      setRefreshToken(refreshedTokens.refreshToken);
       setExpiresAt(expiresAt);
-
-      console.log("✓ Tokens refreshed successfully");
-
-      if (onTokenRefresh) {
-        onTokenRefresh({
-          accessToken: tokenData.accessToken,
-          refreshToken: tokenData.refreshToken,
-          expiresAt,
-        });
-      }
     } catch (err) {
-      console.error("Token refresh failed:", err);
-      clearAll();
+      clearSession();
       const error =
         err instanceof AuthError
           ? err
-          : new AuthError("Token refresh failed: " + (err as Error).message);
+          : new NetworkError(
+              "Token refresh failed: " +
+                (err instanceof Error ? err.message : String(err)),
+            );
 
-      if (onAuthError) onAuthError(error);
+      if (onAuthError) {
+        try {
+          onAuthError(error);
+        } catch {
+          // Never mask the original auth error if the callback throws
+        }
+      }
       throw error;
-    } finally {
-      isRefreshing = false;
-      refreshPromise = null;
     }
-  })();
+
+    // Invoke consumer callback outside the session-clearing try/catch so a bug
+    // in user code never wipes a freshly refreshed session.
+    if (onTokenRefresh) {
+      try {
+        onTokenRefresh({
+          accessToken: refreshedTokens.accessToken,
+          refreshToken: refreshedTokens.refreshToken,
+          expiresAt,
+        });
+      } catch {
+        // Swallow callback errors to protect valid refreshed tokens
+      }
+    }
+  })().finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }
